@@ -20,11 +20,7 @@ function Message(props: MessageProps) {
 
           <p className="whitespace-pre-wrap">{props.content}</p>
 
-          {isFailed && (
-            <p className="mt-2 text-sm text-danger" role="status">
-              Not sent
-            </p>
-          )}
+          {isFailed && <p className="mt-2 text-sm text-danger">Not sent</p>}
 
           {!isFailed && onEdit && (
             <div className="mt-2 flex justify-end">
@@ -44,11 +40,7 @@ function Message(props: MessageProps) {
       <span className="sr-only">Assistant:</span>
 
       {status === "waiting" ? (
-        <div
-          className="flex items-center gap-2 text-sm text-fg-muted"
-          role="status"
-          aria-live="polite"
-        >
+        <div className="flex items-center gap-2 text-sm text-fg-muted">
           <span
             className="size-2 motion-safe:animate-pulse rounded-full bg-accent"
             aria-hidden="true"

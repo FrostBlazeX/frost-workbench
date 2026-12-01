@@ -30,6 +30,8 @@
   --frost-danger: oklch(0.53 0.2 27);
   --frost-danger-hover: oklch(0.47 0.2 27);
   --frost-danger-fg: oklch(0.99 0 0);
+  --frost-success: oklch(0.4 0.12 145);
+  --frost-warning: oklch(0.43 0.1 80);
   --frost-ring: oklch(0.6 0.15 250);
   --frost-accent-muted: oklch(0.915 0.035 250);
 }
@@ -49,6 +51,8 @@
   --frost-danger: oklch(0.7 0.17 25);
   --frost-danger-hover: oklch(0.76 0.15 25);
   --frost-danger-fg: oklch(0.18 0.02 255);
+  --frost-success: oklch(0.78 0.12 145);
+  --frost-warning: oklch(0.82 0.12 80);
   --frost-ring: oklch(0.8 0.11 240);
   --frost-accent-muted: oklch(0.31 0.055 250);
 }
@@ -67,6 +71,8 @@
   --color-danger: var(--frost-danger);
   --color-danger-hover: var(--frost-danger-hover);
   --color-danger-fg: var(--frost-danger-fg);
+  --color-success: var(--frost-success);
+  --color-warning: var(--frost-warning);
   --color-ring: var(--frost-ring);
   --color-accent-muted: var(--frost-accent-muted);
 }

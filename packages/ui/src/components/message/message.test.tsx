@@ -108,4 +108,11 @@ describe("Message", () => {
     expect(paragraph).toHaveClass("whitespace-pre-wrap");
     expect(paragraph?.textContent).toBe(content);
   });
+
+  it("does not create its own live region while waiting", () => {
+    render(<Message author="assistant" content="" status="waiting" />);
+
+    expect(screen.getByText("Thinking...")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
 });

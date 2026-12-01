@@ -15,4 +15,10 @@ export type {
   MessageProps,
   UserMessage,
 } from "./components/message/message.types";
+export { StepList } from "./components/step-list/step-list";
+export type {
+  StepListProps,
+  StepListStatus,
+  StepListStep,
+} from "./components/step-list/step-list.types";
 export { cn } from "./lib/cn";

@@ -4,6 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Chat } from "./chat";
 import type { AskOutcome } from "./chat.types";
 
+const visibleTextOptions = {
+  ignore: "script, style, [role='status']",
+};
+
+const getVisibleText = (text: string) => screen.getByText(text, visibleTextOptions);
+
+const findVisibleText = (text: string) => screen.findByText(text, visibleTextOptions);
+
+const queryVisibleText = (text: string) => screen.queryByText(text, visibleTextOptions);
+
+const getAllVisibleText = (text: string) => screen.getAllByText(text, visibleTextOptions);
+
 function askResponse(answer: string, outcome: AskOutcome = "answered") {
   return Response.json({
     answer,
@@ -60,19 +72,18 @@ describe("Chat", () => {
 
     await submitQuestion(user, "What time does happy hour start?");
 
-    expect(screen.getByText("What time does happy hour start?")).toBeInTheDocument();
-
-    expect(await screen.findByText("Thinking...")).toBeInTheDocument();
+    expect(getVisibleText("What time does happy hour start?")).toBeInTheDocument();
+    expect(await findVisibleText("Thinking...")).toBeInTheDocument();
 
     await act(async () => {
       resolveFetch(askResponse("Happy hour starts at 5 PM."));
       await pendingFetch;
     });
 
-    expect(await screen.findByText("Happy hour starts at 5 PM.")).toBeInTheDocument();
+    expect(await findVisibleText("Happy hour starts at 5 PM.")).toBeInTheDocument();
   });
 
-  it("shows a rate-limit error without marking the user message as failed", async () => {
+  it("announces a rate limit error and displays it in the message", async () => {
     fetchMock.mockResolvedValueOnce(errorResponse("Too many requests. Please try again later."));
 
     const user = userEvent.setup();
@@ -81,11 +92,13 @@ describe("Chat", () => {
 
     await submitQuestion(user, "What time does happy hour start?");
 
-    expect(
-      await screen.findByText("Too many requests. Please try again later."),
-    ).toBeInTheDocument();
+    expect(await findVisibleText("Too many requests. Please try again later.")).toBeInTheDocument();
 
-    expect(screen.queryByText("Not sent")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Too many requests. Please try again later.",
+    );
+
+    expect(queryVisibleText("Not sent")).not.toBeInTheDocument();
   });
 
   it("marks the user message as failed when the connection is lost", async () => {
@@ -97,11 +110,15 @@ describe("Chat", () => {
 
     await submitQuestion(user, "What time does happy hour start?");
 
-    expect(await screen.findByText("Not sent")).toBeInTheDocument();
+    expect(await findVisibleText("Not sent")).toBeInTheDocument();
 
     expect(
-      screen.getByText("Couldn't connect to the server. Check your connection and try again."),
+      await findVisibleText("Couldn't connect to the server. Check your connection and try again."),
     ).toBeInTheDocument();
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Couldn't connect to the server. Check your connection and try again.",
+    );
   });
 
   it("retries after a connection loss and displays only the new degraded explanation", async () => {
@@ -115,23 +132,23 @@ describe("Chat", () => {
 
     await submitQuestion(user, "What time does happy hour start?");
 
-    expect(await screen.findByText("Not sent")).toBeInTheDocument();
+    expect(await findVisibleText("Not sent")).toBeInTheDocument();
 
     expect(
-      await screen.findByText(
-        "Couldn't connect to the server. Check your connection and try again.",
-      ),
+      await findVisibleText("Couldn't connect to the server. Check your connection and try again."),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(
-      screen.queryByText("Couldn't connect to the server. Check your connection and try again."),
+      queryVisibleText("Couldn't connect to the server. Check your connection and try again."),
     ).not.toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    expect(await screen.findAllByText("The catalog is temporarily unavailable.")).toHaveLength(1);
+    expect(await findVisibleText("The catalog is temporarily unavailable.")).toBeInTheDocument();
+
+    expect(getAllVisibleText("The catalog is temporarily unavailable.")).toHaveLength(1);
   });
 
   it("displays a degraded answer only once without the generic error", async () => {
@@ -145,9 +162,10 @@ describe("Chat", () => {
 
     await submitQuestion(user, "What time does happy hour start?");
 
-    expect(await screen.findAllByText("The catalog is temporarily unavailable.")).toHaveLength(1);
+    expect(await findVisibleText("The catalog is temporarily unavailable.")).toBeInTheDocument();
 
-    expect(screen.queryByText("Something went wrong.")).not.toBeInTheDocument();
+    expect(getAllVisibleText("The catalog is temporarily unavailable.")).toHaveLength(1);
+    expect(queryVisibleText("Something went wrong.")).not.toBeInTheDocument();
   });
 
   it("stops generation without marking the user message as failed", async () => {
@@ -175,16 +193,16 @@ describe("Chat", () => {
 
     await submitQuestion(user, "What time does happy hour start?");
 
-    expect(await screen.findByText("Thinking...")).toBeInTheDocument();
+    expect(await findVisibleText("Thinking...")).toBeInTheDocument();
 
-    //Move past Composer's 500ms Stop guard.
+    // Move past Composer's 500ms Stop guard.
     vi.setSystemTime(Date.now() + 500);
 
     await user.click(screen.getByRole("button", { name: "Stop generating" }));
 
-    expect(await screen.findByText("Generation stopped")).toBeInTheDocument();
+    expect(await findVisibleText("Generation stopped")).toBeInTheDocument();
 
-    expect(screen.queryByText("Not sent")).not.toBeInTheDocument();
+    expect(queryVisibleText("Not sent")).not.toBeInTheDocument();
   });
 
   it("removes later messages and sends the edited question", async () => {
@@ -199,11 +217,11 @@ describe("Chat", () => {
 
     await submitQuestion(user, "First question");
 
-    expect(await screen.findByText("First answer.")).toBeInTheDocument();
+    expect(await findVisibleText("First answer.")).toBeInTheDocument();
 
     await submitQuestion(user, "Second question");
 
-    expect(await screen.findByText("Second answer.")).toBeInTheDocument();
+    expect(await findVisibleText("Second answer.")).toBeInTheDocument();
 
     const editButtons = screen.getAllByRole("button", { name: "Edit" });
 
@@ -224,12 +242,12 @@ describe("Chat", () => {
     await user.type(composer, "Edited question");
     await user.keyboard("{Enter}");
 
-    expect(await screen.findByText("Edited answer.")).toBeInTheDocument();
+    expect(await findVisibleText("Edited answer.")).toBeInTheDocument();
 
-    expect(screen.getByText("Edited question")).toBeInTheDocument();
+    expect(getVisibleText("Edited question")).toBeInTheDocument();
 
-    expect(screen.queryByText("Second question")).not.toBeInTheDocument();
-    expect(screen.queryByText("Second answer.")).not.toBeInTheDocument();
+    expect(queryVisibleText("Second question")).not.toBeInTheDocument();
+    expect(queryVisibleText("Second answer.")).not.toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
 

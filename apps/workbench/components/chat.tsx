@@ -48,6 +48,8 @@ export function Chat() {
 
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
 
+  const [announcement, setAnnouncement] = useState("");
+
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
@@ -65,6 +67,7 @@ export function Chat() {
     if (abortControllerRef.current !== null) return;
 
     setChatStatus("submitting");
+    setAnnouncement("Sending your question.");
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -77,9 +80,11 @@ export function Chat() {
 
     wakeUpTimerRef.current = setTimeout(() => {
       setIsWakingUp(true);
+      setAnnouncement("The server is taking longer than usual.");
     }, 5000);
 
     function setAssistantError(errorMessage: string) {
+      setAnnouncement(errorMessage);
       setMessages((prev) =>
         prev.map((message) => {
           if (message.id === assistantMessageId && message.author === "assistant") {
@@ -128,6 +133,14 @@ export function Chat() {
         return;
       }
 
+      if (data.outcome === "rejected") {
+        setAnnouncement("The question was rejected.");
+      } else if (data.outcome === "degraded") {
+        setAnnouncement("The answer could not be fully verified.");
+      } else {
+        setAnnouncement("Answer received.");
+      }
+
       setMessages((prev) =>
         prev.map((message) => {
           if (message.id === assistantMessageId && message.author === "assistant") {
@@ -154,6 +167,7 @@ export function Chat() {
       const isAborted = error instanceof Error && error.name === "AbortError";
 
       if (isAborted) {
+        setAnnouncement("Generation stopped.");
         setMessages((prev) =>
           prev.map((message) => {
             if (message.id === assistantMessageId && message.author === "assistant") {
@@ -172,6 +186,7 @@ export function Chat() {
 
       // Only mark the user message failed when no HTTP response arrived.
       if (!responseReceived) {
+        setAnnouncement("Couldn't connect to the server. Check your connection and try again.");
         setMessages((prev) =>
           prev.map((message) => {
             if (message.id === userMessageId && message.author === "user") {
@@ -362,6 +377,10 @@ export function Chat() {
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-6">
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         {messages.length === 0 && (
           <div className="flex flex-1 flex-col justify-center gap-4 py-12">
