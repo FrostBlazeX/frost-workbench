@@ -1,0 +1,211 @@
+import type { AskOutcome } from "../components/chat.types";
+import type { SSEMessage } from "./sse-parser";
+
+export type StepStatus = "started" | "completed" | "failed";
+
+export type StepOutcome = "passed" | "rejected";
+
+export type StepEvent = {
+  type: "step";
+  id: string;
+  status: StepStatus;
+  passages?: number;
+  outcome?: StepOutcome;
+  reason?: string;
+};
+
+export type AnswerEvent = {
+  type: "answer";
+  question: string;
+  answer: string;
+  sources: unknown[];
+  outcome: AskOutcome;
+  reason?: string;
+  cached?: boolean;
+};
+
+export type DoneEvent = {
+  type: "done";
+  outcome: AskOutcome;
+};
+
+export type ErrorEvent = {
+  type: "error";
+  code: string;
+  step: string;
+};
+
+export type RAGEvent = StepEvent | AnswerEvent | DoneEvent | ErrorEvent;
+
+export class RAGProtocolError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RAGProtocolError";
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parsePayload(data: string): Record<string, unknown> {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(data);
+  } catch {
+    throw new RAGProtocolError("Event data contains invalid JSON.");
+  }
+
+  if (!isRecord(parsed)) {
+    throw new RAGProtocolError("Event data must be a JSON object.");
+  }
+
+  return parsed;
+}
+
+function requiredString(payload: Record<string, unknown>, field: string): string {
+  const value = payload[field];
+
+  if (typeof value !== "string" || value.length === 0) {
+    throw new RAGProtocolError(`Event field "${field}" must be a non-empty string.`);
+  }
+
+  return value;
+}
+
+function optionalString(payload: Record<string, unknown>, field: string): string | undefined {
+  const value = payload[field];
+
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value !== "string") {
+    throw new RAGProtocolError(`Event field "${field}" must be a string.`);
+  }
+
+  return value;
+}
+
+function isAskOutcome(value: unknown): value is AskOutcome {
+  return value === "answered" || value === "rejected" || value === "degraded";
+}
+
+function interpretStep(payload: Record<string, unknown>): StepEvent {
+  const id = requiredString(payload, "id");
+  const status = payload.status;
+
+  if (status !== "started" && status !== "completed" && status !== "failed") {
+    throw new RAGProtocolError("Step status is invalid.");
+  }
+
+  const event: StepEvent = {
+    type: "step",
+    id,
+    status,
+  };
+
+  if (payload.passages !== undefined) {
+    if (
+      typeof payload.passages !== "number" ||
+      !Number.isInteger(payload.passages) ||
+      payload.passages < 0
+    ) {
+      throw new RAGProtocolError('Step field "passages" must be a non-negative integer.');
+    }
+
+    event.passages = payload.passages;
+  }
+
+  if (payload.outcome !== undefined) {
+    if (payload.outcome !== "passed" && payload.outcome !== "rejected") {
+      throw new RAGProtocolError("Step outcome is invalid.");
+    }
+
+    event.outcome = payload.outcome;
+  }
+
+  const reason = optionalString(payload, "reason");
+
+  if (reason !== undefined) {
+    event.reason = reason;
+  }
+
+  return event;
+}
+
+function interpretAnswer(payload: Record<string, unknown>): AnswerEvent {
+  const question = requiredString(payload, "question");
+  const answer = requiredString(payload, "answer");
+
+  if (!Array.isArray(payload.sources)) {
+    throw new RAGProtocolError('Answer field "sources" must be an array.');
+  }
+
+  if (!isAskOutcome(payload.outcome)) {
+    throw new RAGProtocolError("Answer outcome is invalid.");
+  }
+
+  const event: AnswerEvent = {
+    type: "answer",
+    question,
+    answer,
+    sources: payload.sources,
+    outcome: payload.outcome,
+  };
+
+  const reason = optionalString(payload, "reason");
+
+  if (reason !== undefined) {
+    event.reason = reason;
+  }
+
+  if (payload.cached !== undefined) {
+    if (typeof payload.cached !== "boolean") {
+      throw new RAGProtocolError('Answer field "cached" must be a boolean.');
+    }
+
+    event.cached = payload.cached;
+  }
+
+  return event;
+}
+
+function interpretDone(payload: Record<string, unknown>): DoneEvent {
+  if (!isAskOutcome(payload.outcome)) {
+    throw new RAGProtocolError("Done outcome is invalid.");
+  }
+
+  return {
+    type: "done",
+    outcome: payload.outcome,
+  };
+}
+
+function interpretError(payload: Record<string, unknown>): ErrorEvent {
+  return {
+    type: "error",
+    code: requiredString(payload, "code"),
+    step: requiredString(payload, "step"),
+  };
+}
+
+export function interpretRAGEvent(message: SSEMessage): RAGEvent | null {
+  switch (message.event) {
+    case "step":
+      return interpretStep(parsePayload(message.data));
+
+    case "answer":
+      return interpretAnswer(parsePayload(message.data));
+
+    case "done":
+      return interpretDone(parsePayload(message.data));
+
+    case "error":
+      return interpretError(parsePayload(message.data));
+
+    default:
+      return null;
+  }
+}
