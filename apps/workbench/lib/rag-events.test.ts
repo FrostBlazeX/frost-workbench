@@ -238,6 +238,34 @@ describe("interpretRAGEvent", () => {
     ).toThrow(RAGProtocolError);
   });
 
+  it("rejects sources that are not strings", () => {
+    expect(() =>
+      interpretRAGEvent({
+        event: "answer",
+        data: JSON.stringify({
+          question: "Q",
+          answer: "A",
+          sources: ["Valid source", 123],
+          outcome: "answered",
+        }),
+      }),
+    ).toThrow(RAGProtocolError);
+  });
+
+  it("rejects sources that are not an array", () => {
+    expect(() =>
+      interpretRAGEvent({
+        event: "answer",
+        data: JSON.stringify({
+          question: "Q",
+          answer: "A",
+          sources: "Valid source",
+          outcome: "answered",
+        }),
+      }),
+    ).toThrow(RAGProtocolError);
+  });
+
   it("rejects an unsupported answer outcome", () => {
     expect(() =>
       interpretRAGEvent({

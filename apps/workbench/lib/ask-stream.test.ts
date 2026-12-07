@@ -1,7 +1,12 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { streamAsk } from "./ask-stream";
+import {
+  AskStreamConnectionError,
+  AskStreamHttpError,
+  AskStreamInterruptedError,
+  streamAsk,
+} from "./ask-stream";
 
 const mockFetch = vi.fn();
 
@@ -50,6 +55,19 @@ function createStreamResponse(chunks: Uint8Array[]) {
 
 function createResponseFromText(text: string) {
   return createStreamResponse([new TextEncoder().encode(text)]);
+}
+
+function createErroredStreamResponse(error: Error) {
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.error(error);
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: { "Content-Type": "text/event-stream" },
+  });
 }
 
 function createSignal() {
@@ -227,30 +245,66 @@ describe("streamAsk", () => {
     expect(events).toEqual([{ type: "error", ...error }]);
   });
 
-  it("throws when the stream ends without a done or error event", async () => {
+  it("throws AskStreamInterruptedError when the stream ends without a done or error event", async () => {
     mockFetch.mockResolvedValue(
       createResponseFromText(encodeEvents([{ event: "answer", data: answer }])),
     );
 
-    await expect(collectEvents("Hello", createSignal().signal)).rejects.toThrow(
-      /ended before.*done/i,
+    await expect(collectEvents("Hello", createSignal().signal)).rejects.toBeInstanceOf(
+      AskStreamInterruptedError,
     );
   });
 
-  it("throws when the streaming route returns an HTTP error", async () => {
+  it("throws AskStreamHttpError with the status and server message when the route returns an HTTP error", async () => {
     mockFetch.mockResolvedValue(
       Response.json({ error: { message: "AI service unavailable." } }, { status: 503 }),
     );
 
-    await expect(collectEvents("Hello", createSignal().signal)).rejects.toThrow(
-      "AI service unavailable.",
-    );
+    try {
+      await collectEvents("Hello", createSignal().signal);
+      throw new Error("Expected streamAsk to throw.");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AskStreamHttpError);
+      expect(error).toMatchObject({
+        status: 503,
+        message: "AI service unavailable.",
+      });
+    }
   });
 
-  it("throws when the fetch request fails", async () => {
-    mockFetch.mockRejectedValue(new Error("Connection refused"));
+  it("throws AskStreamConnectionError and preserves the fetch error as its cause", async () => {
+    const cause = new TypeError("Connection refused");
+    mockFetch.mockRejectedValue(cause);
 
-    await expect(collectEvents("Hello", createSignal().signal)).rejects.toThrow();
+    try {
+      await collectEvents("Hello", createSignal().signal);
+      throw new Error("Expected streamAsk to throw.");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AskStreamConnectionError);
+      expect(error).toMatchObject({ cause });
+    }
+  });
+
+  it("throws AskStreamInterruptedError when the stream fails while being read", async () => {
+    const cause = new TypeError("Connection lost");
+
+    mockFetch.mockResolvedValue(createErroredStreamResponse(cause));
+
+    try {
+      await collectEvents("Hello", createSignal().signal);
+      throw new Error("Expected streamAsk to throw.");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AskStreamInterruptedError);
+      expect(error).toMatchObject({ cause });
+    }
+  });
+
+  it("throws AskStreamInterruptedError when the response has no body", async () => {
+    mockFetch.mockResolvedValue(new Response(null, { status: 200 }));
+
+    await expect(collectEvents("Hello", createSignal().signal)).rejects.toBeInstanceOf(
+      AskStreamInterruptedError,
+    );
   });
 
   it("yields stopped when the request is aborted during streaming", async () => {

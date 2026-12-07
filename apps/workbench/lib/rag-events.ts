@@ -18,7 +18,7 @@ export type AnswerEvent = {
   type: "answer";
   question: string;
   answer: string;
-  sources: unknown[];
+  sources: string[];
   outcome: AskOutcome;
   reason?: string;
   cached?: boolean;
@@ -139,8 +139,11 @@ function interpretAnswer(payload: Record<string, unknown>): AnswerEvent {
   const question = requiredString(payload, "question");
   const answer = requiredString(payload, "answer");
 
-  if (!Array.isArray(payload.sources)) {
-    throw new RAGProtocolError('Answer field "sources" must be an array.');
+  if (
+    !Array.isArray(payload.sources) ||
+    !payload.sources.every((source): source is string => typeof source === "string")
+  ) {
+    throw new RAGProtocolError('Answer field "sources" must be an array of strings.');
   }
 
   if (!isAskOutcome(payload.outcome)) {

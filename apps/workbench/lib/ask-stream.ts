@@ -3,6 +3,30 @@ import { type SSEMessage, SSEParser } from "./sse-parser";
 
 export type AskStreamEvent = RAGEvent | { type: "stopped" };
 
+export class AskStreamConnectionError extends Error {
+  constructor(cause: unknown) {
+    super("Unable to connect to the AI service.", { cause });
+    this.name = "AskStreamConnectionError";
+  }
+}
+
+export class AskStreamHttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "AskStreamHttpError";
+    this.status = status;
+  }
+}
+
+export class AskStreamInterruptedError extends Error {
+  constructor(cause: unknown = undefined) {
+    super("The response was interrupted before it could finish.", { cause });
+    this.name = "AskStreamInterruptedError";
+  }
+}
+
 type StreamOptions = {
   signal: AbortSignal;
 };
@@ -61,15 +85,17 @@ export async function* streamAsk(
       return;
     }
 
-    throw error;
+    throw new AskStreamConnectionError(error);
   }
 
   if (!response.ok) {
-    throw new Error(await getHttpErrorMessage(response));
+    throw new AskStreamHttpError(response.status, await getHttpErrorMessage(response));
   }
 
   if (!response.body) {
-    throw new Error("The AI service returned an empty response stream.");
+    throw new AskStreamInterruptedError(
+      new Error("The AI service returned an empty response stream."),
+    );
   }
 
   const reader = response.body.getReader();
@@ -104,7 +130,7 @@ export async function* streamAsk(
           return;
         }
 
-        throw error;
+        throw new AskStreamInterruptedError(error);
       }
 
       if (signal.aborted) {
@@ -137,7 +163,9 @@ export async function* streamAsk(
 
     parser.finish();
 
-    throw new Error("The AI response stream ended before the done event.");
+    throw new AskStreamInterruptedError(
+      new Error("The AI response stream ended before the done event."),
+    );
   } finally {
     if (!reachedEOF) {
       try {
