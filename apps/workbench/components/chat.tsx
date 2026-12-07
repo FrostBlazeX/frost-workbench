@@ -1,35 +1,33 @@
 "use client";
 
 import type { ChatStatus } from "@frost/ui";
-
-import { Button, Composer, Message } from "@frost/ui";
+import { Button, Composer, Message, StepList } from "@frost/ui";
 import { useEffect, useRef, useState } from "react";
-import type { AskSuccessResponse, MessageItem } from "./chat.types";
+import {
+  AskStreamConnectionError,
+  AskStreamHttpError,
+  AskStreamInterruptedError,
+  streamAsk,
+} from "@/lib/ask-stream";
+import { RAGProtocolError, type StepEvent } from "@/lib/rag-events";
+import { applyStepEvent, finalizeSteps, getStepLabel, type StepTermination } from "@/lib/rag-steps";
+import type { MessageItem } from "./chat.types";
 
-function isAskSuccessResponse(data: unknown): data is AskSuccessResponse {
-  return (
-    typeof data === "object" &&
-    data !== null &&
-    "answer" in data &&
-    typeof data.answer === "string" &&
-    "sources" in data &&
-    Array.isArray(data.sources) &&
-    "outcome" in data &&
-    (data.outcome === "answered" || data.outcome === "rejected" || data.outcome === "degraded")
-  );
-}
+type AssistantMessageItem = Extract<MessageItem, { author: "assistant" }>;
 
-function getAskErrorMessage(data: unknown): string | null {
-  if (
-    typeof data === "object" &&
-    data !== null &&
-    "error" in data &&
-    typeof data.error === "object" &&
-    data.error !== null &&
-    "message" in data.error &&
-    typeof data.error.message === "string"
-  ) {
-    return data.error.message;
+function getStepAnnouncement(event: StepEvent): string | null {
+  const label = getStepLabel(event.id);
+
+  if (event.status === "started") {
+    return `${label} started.`;
+  }
+
+  if (event.status === "failed") {
+    return `${label} failed.`;
+  }
+
+  if (event.outcome === "rejected") {
+    return `${label} rejected the result.`;
   }
 
   return null;
@@ -39,16 +37,14 @@ export function Chat() {
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [draft, setDraft] = useState("");
   const [chatStatus, setChatStatus] = useState<ChatStatus>("idle");
-
   const [isWakingUp, setIsWakingUp] = useState(false);
 
   const wakeUpTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-
   const [announcement, setAnnouncement] = useState("");
+  const [currentStepLabel, setCurrentStepLabel] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -61,9 +57,6 @@ export function Chat() {
   }, []);
 
   async function sendQuestion(question: string, userMessageId: string, assistantMessageId: string) {
-    let responseReceived = false;
-
-    // Prevent overlapping requests.
     if (abortControllerRef.current !== null) return;
 
     setChatStatus("submitting");
@@ -73,6 +66,7 @@ export function Chat() {
     abortControllerRef.current = controller;
 
     setIsWakingUp(false);
+    setCurrentStepLabel(null);
 
     if (wakeUpTimerRef.current !== null) {
       clearTimeout(wakeUpTimerRef.current);
@@ -83,16 +77,20 @@ export function Chat() {
       setAnnouncement("The server is taking longer than usual.");
     }, 5000);
 
-    function setAssistantError(errorMessage: string) {
-      setAnnouncement(errorMessage);
+    function clearWakeUpTimer() {
+      if (wakeUpTimerRef.current !== null) {
+        clearTimeout(wakeUpTimerRef.current);
+        wakeUpTimerRef.current = null;
+      }
+
+      setIsWakingUp(false);
+    }
+
+    function updateAssistant(updater: (message: AssistantMessageItem) => AssistantMessageItem) {
       setMessages((prev) =>
         prev.map((message) => {
           if (message.id === assistantMessageId && message.author === "assistant") {
-            return {
-              ...message,
-              errorMessage,
-              status: "error",
-            };
+            return updater(message);
           }
 
           return message;
@@ -100,132 +98,146 @@ export function Chat() {
       );
     }
 
+    function setAssistantError(errorMessage: string, finalizeStatus: StepTermination = "error") {
+      setAnnouncement(errorMessage);
+
+      updateAssistant((message) => ({
+        ...message,
+        steps: finalizeSteps(message.steps, finalizeStatus),
+        errorMessage,
+        status: "error",
+      }));
+    }
+
     try {
-      const response = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question }),
+      for await (const event of streamAsk(question, {
         signal: controller.signal,
-      });
+      })) {
+        clearWakeUpTimer();
 
-      responseReceived = true;
-
-      let data: unknown = null;
-
-      try {
-        data = await response.json();
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          throw error;
-        }
-      }
-
-      if (!response.ok) {
-        const errorMessage =
-          getAskErrorMessage(data) ?? "The request could not be completed. Please try again.";
-
-        setAssistantError(errorMessage);
-        return;
-      }
-
-      if (!isAskSuccessResponse(data)) {
-        setAssistantError("We couldn't process the response. Please try again.");
-        return;
-      }
-
-      if (data.outcome === "rejected") {
-        setAnnouncement("The question was rejected.");
-      } else if (data.outcome === "degraded") {
-        setAnnouncement("The answer could not be fully verified.");
-      } else {
-        setAnnouncement("Answer received.");
-      }
-
-      setMessages((prev) =>
-        prev.map((message) => {
-          if (message.id === assistantMessageId && message.author === "assistant") {
-            if (data.outcome === "degraded") {
-              return {
-                ...message,
-                errorMessage: data.answer,
-                status: "error",
-              };
-            }
-
-            return {
-              ...message,
-              content: data.answer,
-              errorMessage: undefined,
-              status: "done",
-            };
+        if (event.type === "step") {
+          if (event.status === "started") {
+            setCurrentStepLabel(`${getStepLabel(event.id)}...`);
           }
 
-          return message;
-        }),
-      );
-    } catch (error) {
-      const isAborted = error instanceof Error && error.name === "AbortError";
+          const stepAnnouncement = getStepAnnouncement(event);
 
-      if (isAborted) {
-        setAnnouncement("Generation stopped.");
-        setMessages((prev) =>
-          prev.map((message) => {
-            if (message.id === assistantMessageId && message.author === "assistant") {
-              return {
-                ...message,
-                status: "stopped",
-              };
-            }
+          if (stepAnnouncement) {
+            setAnnouncement(stepAnnouncement);
+          }
 
-            return message;
-          }),
-        );
+          updateAssistant((message) => ({
+            ...message,
+            steps: applyStepEvent(message.steps, event),
+          }));
 
-        return;
+          continue;
+        }
+
+        if (event.type === "answer") {
+          setChatStatus("streaming");
+
+          updateAssistant((message) => ({
+            ...message,
+            content: event.outcome === "degraded" ? "" : event.answer,
+            errorMessage: event.outcome === "degraded" ? event.answer : undefined,
+            sources: event.sources,
+            outcome: event.outcome,
+            cached: event.cached,
+            status: event.outcome === "degraded" ? "error" : "streaming",
+          }));
+
+          continue;
+        }
+
+        if (event.type === "done") {
+          const isDegraded = event.outcome === "degraded";
+
+          setAnnouncement(
+            isDegraded
+              ? "The response could not be fully verified."
+              : event.outcome === "rejected"
+                ? "The question was rejected."
+                : "Response complete.",
+          );
+
+          updateAssistant((message) => ({
+            ...message,
+            steps: finalizeSteps(message.steps, "done"),
+            status: isDegraded ? "error" : "done",
+          }));
+
+          continue;
+        }
+
+        if (event.type === "error") {
+          setAssistantError("The AI service encountered an error while processing your question.");
+
+          continue;
+        }
+
+        if (event.type === "stopped") {
+          setAnnouncement("Generation stopped.");
+
+          updateAssistant((message) => ({
+            ...message,
+            steps: finalizeSteps(message.steps, "stopped"),
+            status: "stopped",
+          }));
+        }
       }
+    } catch (error) {
+      if (error instanceof AskStreamConnectionError) {
+        const message = "Couldn't connect to the server. Check your connection and try again.";
 
-      // Only mark the user message failed when no HTTP response arrived.
-      if (!responseReceived) {
-        setAnnouncement("Couldn't connect to the server. Check your connection and try again.");
+        setAnnouncement(message);
+
         setMessages((prev) =>
-          prev.map((message) => {
-            if (message.id === userMessageId && message.author === "user") {
+          prev.map((item) => {
+            if (item.id === userMessageId && item.author === "user") {
               return {
-                ...message,
+                ...item,
                 status: "failed",
               };
             }
 
-            if (message.id === assistantMessageId && message.author === "assistant") {
+            if (item.id === assistantMessageId && item.author === "assistant") {
               return {
-                ...message,
-                errorMessage:
-                  "Couldn't connect to the server. Check your connection and try again.",
+                ...item,
+                errorMessage: message,
                 status: "error",
               };
             }
 
-            return message;
+            return item;
           }),
         );
 
         return;
       }
 
-      // An unexpected error after receiving a response must not expose
-      // raw JavaScript or parsing errors to the user.
-      setAssistantError("The request could not be completed. Please try again.");
+      if (error instanceof AskStreamHttpError) {
+        setAssistantError(error.message);
+        return;
+      }
+
+      if (error instanceof AskStreamInterruptedError || error instanceof RAGProtocolError) {
+        setAssistantError(
+          "The response was interrupted before it could finish. Please try again.",
+          "interrupted",
+        );
+
+        return;
+      }
+
+      setAssistantError("The request could not be completed. Please try again.", "interrupted");
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
       }
 
-      if (wakeUpTimerRef.current !== null) {
-        clearTimeout(wakeUpTimerRef.current);
-        wakeUpTimerRef.current = null;
-      }
-
-      setIsWakingUp(false);
+      clearWakeUpTimer();
+      setCurrentStepLabel(null);
       setChatStatus("idle");
     }
   }
@@ -257,32 +269,25 @@ export function Chat() {
     };
 
     setMessages((prev) => [...prev, userMessage, assistantMessage]);
-
     setDraft("");
 
     await sendQuestion(text, userMessageId, assistantMessageId);
   }
 
   async function handleRetry(assistantMessageId: string) {
-    if (abortControllerRef.current !== null) {
-      return;
-    }
+    if (abortControllerRef.current !== null) return;
 
     const assistantMessage = messages.find(
       (message) => message.id === assistantMessageId && message.author === "assistant",
     );
 
-    if (assistantMessage?.status !== "error") {
-      return;
-    }
+    if (assistantMessage?.status !== "error") return;
 
     const userMessage = messages.find(
       (message) => message.id === assistantMessage.replyTo && message.author === "user",
     );
 
-    if (!userMessage) {
-      return;
-    }
+    if (!userMessage) return;
 
     setMessages((prev) =>
       prev.map((message) => {
@@ -298,6 +303,10 @@ export function Chat() {
             ...message,
             content: "",
             errorMessage: undefined,
+            steps: undefined,
+            sources: undefined,
+            outcome: undefined,
+            cached: undefined,
             status: "waiting",
           };
         }
@@ -356,6 +365,10 @@ export function Chat() {
         ...assistantMessage,
         content: "",
         errorMessage: undefined,
+        steps: undefined,
+        sources: undefined,
+        outcome: undefined,
+        cached: undefined,
         status: "waiting",
       },
     ]);
@@ -416,15 +429,51 @@ export function Chat() {
           }
 
           return (
-            <Message
-              key={message.id}
-              author="assistant"
-              content={message.content}
-              status={message.status}
-              waitingLabel={isWakingUp ? "Waking up the server..." : "Thinking..."}
-              errorMessage={message.errorMessage}
-              onRetry={() => handleRetry(message.id)}
-            />
+            <div key={message.id} className="space-y-4">
+              {message.steps && message.steps.length > 0 && !message.cached && (
+                <details
+                  className="rounded-lg border border-line p-4"
+                  open={message.outcome !== "answered"}
+                >
+                  <summary className="cursor-pointer text-sm font-medium">Processing steps</summary>
+
+                  <div className="mt-4">
+                    <StepList steps={message.steps} aria-label="AI response processing steps" />
+                  </div>
+                </details>
+              )}
+
+              <Message
+                author="assistant"
+                content={message.content}
+                status={message.status}
+                waitingLabel={
+                  isWakingUp ? "Waking up the server..." : (currentStepLabel ?? "Thinking...")
+                }
+                errorMessage={message.errorMessage}
+                onRetry={() => handleRetry(message.id)}
+              />
+
+              {message.cached && <p className="text-xs text-fg-muted">Answered from cache</p>}
+
+              {message.outcome === "answered" && message.sources && message.sources.length > 0 && (
+                <details className="rounded-lg border border-line p-4">
+                  <summary className="cursor-pointer text-sm font-medium">
+                    Sources ({message.sources.length})
+                  </summary>
+
+                  <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-fg-muted">
+                    {message.sources.map((source, index, sources) => {
+                      const occurrence = sources
+                        .slice(0, index)
+                        .filter((item) => item === source).length;
+
+                      return <li key={`${message.id}-source-${source}-${occurrence}`}>{source}</li>;
+                    })}
+                  </ol>
+                </details>
+              )}
+            </div>
           );
         })}
       </div>
