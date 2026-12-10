@@ -79,11 +79,11 @@ export async function proxyStream({
       return errorResponse("Something went wrong on our end. Please try again later.", 502);
     }
     if (response.status === 429) {
-      return errorResponse("The service is temporarily busy. Please try again shortly.", 429);
+      return errorResponse("Our AI service is temporarily busy. Please try again shortly.", 429);
     }
     if (!response.ok || !response.body) {
       console.error(`Backend returned HTTP ${response.status}.`);
-      return errorResponse("The service is temporarily unavailable. Please try again.", 502);
+      return errorResponse("Our AI service is temporarily unavailable. Please try again.", 502);
     }
 
     return new Response(response.body, {
@@ -101,7 +101,7 @@ export async function proxyStream({
       return errorResponse("The request took too long. Please try again.", 504);
     }
     console.error("Backend streaming request failed:", error);
-    return errorResponse("Unable to connect to the service. Please try again shortly.", 503);
+    return errorResponse("Unable to connect to our AI service. Please try again shortly.", 503);
   } finally {
     clearTimeout(timeoutId);
   }
