@@ -29,6 +29,7 @@ export class AskStreamInterruptedError extends Error {
 
 type StreamOptions = {
   signal: AbortSignal;
+  endpoint?: string;
 };
 
 type ErrorResponse = {
@@ -65,12 +66,12 @@ function* emitEvents(events: AskStreamEvent[]): Generator<AskStreamEvent, boolea
 
 export async function* streamAsk(
   question: string,
-  { signal }: StreamOptions,
+  { signal, endpoint = "/api/ask/stream" }: StreamOptions,
 ): AsyncGenerator<AskStreamEvent> {
   let response: Response;
 
   try {
-    response = await fetch("/api/ask/stream", {
+    response = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

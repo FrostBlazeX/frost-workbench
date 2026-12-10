@@ -1,8 +1,9 @@
 "use client";
 
 import type { ChatStatus } from "@frost/ui";
-import { Button, Composer, Message, StepList } from "@frost/ui";
+import { Button, Composer, Message, StepList, type StepListStep } from "@frost/ui";
 import { useEffect, useRef, useState } from "react";
+import * as agentSteps from "@/lib/agent-steps";
 import {
   AskStreamConnectionError,
   AskStreamHttpError,
@@ -10,30 +11,75 @@ import {
   streamAsk,
 } from "@/lib/ask-stream";
 import { RAGProtocolError, type StepEvent } from "@/lib/rag-events";
-import { applyStepEvent, finalizeSteps, getStepLabel, type StepTermination } from "@/lib/rag-steps";
+import type { StepTermination } from "@/lib/rag-steps";
+import * as ragSteps from "@/lib/rag-steps";
 import type { MessageItem } from "./chat.types";
 
 type AssistantMessageItem = Extract<MessageItem, { author: "assistant" }>;
 
-function getStepAnnouncement(event: StepEvent): string | null {
-  const label = getStepLabel(event.id);
+type ChatVariant = "rag" | "agent";
 
-  if (event.status === "started") {
-    return `${label} started.`;
+type StepMapping = {
+  getStepLabel: (id: string) => string;
+  applyStepEvent: (steps: StepListStep[] | undefined, event: StepEvent) => StepListStep[];
+  finalizeSteps: (
+    steps: StepListStep[] | undefined,
+    t: StepTermination,
+  ) => StepListStep[] | undefined;
+};
+
+type ChatCopy = {
+  welcomeTitle: string;
+  welcomeDescription: string;
+  examples: string[];
+  placeholder: string;
+};
+
+const VARIANTS: Record<ChatVariant, { endpoint: string; steps: StepMapping; copy: ChatCopy }> = {
+  rag: {
+    endpoint: "/api/ask/stream",
+    steps: ragSteps,
+    copy: {
+      welcomeTitle: "Welcome to The Frost Arena",
+      welcomeDescription:
+        "Ask a question about The Frost Arena, and I'll help you find the information you need.",
+      examples: [
+        "What time does happy hour start?",
+        "When are children allowed?",
+        "What's the Wi-Fi password?",
+      ],
+      placeholder: "Ask about The Frost Arena...",
+    },
+  },
+  agent: {
+    endpoint: "/api/agent/stream",
+    steps: agentSteps,
+    copy: {
+      welcomeTitle: "GitHub Repos Agent",
+      welcomeDescription:
+        "Ask about your repositories. A supervisor plans the work, routes to specialists, and shows each step as it runs.",
+      examples: [
+        "How many repositories do I have?",
+        "Analyze my most popular repository",
+        "Which language do I use most?",
+      ],
+      placeholder: "Ask about your repositories...",
+    },
+  },
+};
+
+export function Chat({ variant = "rag" }: { variant?: ChatVariant } = {}) {
+  const { endpoint, steps, copy } = VARIANTS[variant];
+  const { getStepLabel, applyStepEvent, finalizeSteps } = steps;
+
+  function getStepAnnouncement(event: StepEvent): string | null {
+    const label = getStepLabel(event.id);
+    if (event.status === "started") return `${label} started.`;
+    if (event.status === "failed") return `${label} failed.`;
+    if (event.outcome === "rejected") return `${label} rejected the result.`;
+    return null;
   }
 
-  if (event.status === "failed") {
-    return `${label} failed.`;
-  }
-
-  if (event.outcome === "rejected") {
-    return `${label} rejected the result.`;
-  }
-
-  return null;
-}
-
-export function Chat() {
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [draft, setDraft] = useState("");
   const [chatStatus, setChatStatus] = useState<ChatStatus>("idle");
@@ -112,6 +158,7 @@ export function Chat() {
     try {
       for await (const event of streamAsk(question, {
         signal: controller.signal,
+        endpoint,
       })) {
         clearWakeUpTimer();
 
@@ -397,19 +444,17 @@ export function Chat() {
       <div className="flex min-h-0 flex-1 flex-col gap-4">
         {messages.length === 0 && (
           <div className="flex flex-1 flex-col justify-center gap-4 py-12">
-            <h1 className="text-2xl font-semibold">Welcome to The Frost Arena</h1>
+            <h1 className="text-2xl font-semibold">{copy.welcomeTitle}</h1>
 
-            <p className="text-fg-muted">
-              Ask a question about The Frost Arena, and I'll help you find the information you need.
-            </p>
+            <p className="text-fg-muted">{copy.welcomeDescription}</p>
 
             <div className="mt-2 space-y-3">
               <p className="text-sm font-medium">Try asking:</p>
 
               <ul className="space-y-2 text-sm text-fg-muted">
-                <li>What time does happy hour start?</li>
-                <li>When are children allowed?</li>
-                <li>What's the Wi-Fi password?</li>
+                {copy.examples.map((example) => (
+                  <li key={example}>{example}</li>
+                ))}
               </ul>
             </div>
           </div>
@@ -495,7 +540,7 @@ export function Chat() {
           status={chatStatus}
           onSubmit={handleSubmit}
           onStop={handleStop}
-          placeholder="Ask about The Frost Arena..."
+          placeholder={copy.placeholder}
         />
       </div>
     </div>

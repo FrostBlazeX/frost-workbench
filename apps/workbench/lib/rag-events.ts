@@ -12,6 +12,9 @@ export type StepEvent = {
   passages?: number;
   outcome?: StepOutcome;
   reason?: string;
+  specialist?: string;
+  why?: string;
+  detail?: string;
 };
 
 export type AnswerEvent = {
@@ -131,6 +134,10 @@ function interpretStep(payload: Record<string, unknown>): StepEvent {
   if (reason !== undefined) {
     event.reason = reason;
   }
+
+  if (typeof payload.detail === "string") event.detail = payload.detail;
+  if (typeof payload.specialist === "string") event.specialist = payload.specialist;
+  if (typeof payload.why === "string") event.why = payload.why;
 
   return event;
 }
