@@ -34,6 +34,7 @@ export async function readQuestion(
 }
 
 type ProxyConfig = {
+  name: string;
   backendUrl: string | undefined;
   apiKey: string | undefined;
   path: string;
@@ -42,6 +43,7 @@ type ProxyConfig = {
 };
 
 export async function proxyStream({
+  name,
   backendUrl,
   apiKey,
   path,
@@ -49,7 +51,7 @@ export async function proxyStream({
   requestSignal,
 }: ProxyConfig): Promise<Response> {
   if (!backendUrl || !apiKey) {
-    console.error("Backend config error:", !backendUrl ? "URL missing" : "key missing");
+    console.error(`[${name}] config error:`, !backendUrl ? "URL missing" : "key missing");
     return errorResponse("Something went wrong on our end. Please try again later.", 500);
   }
 
@@ -58,7 +60,7 @@ export async function proxyStream({
     url = new URL(path, backendUrl);
     url.searchParams.set("q", question);
   } catch (error) {
-    console.error("Invalid backend URL configuration:", error);
+    console.error(`[${name}] invalid backend URL configuration:`, error);
     return errorResponse("Something went wrong on our end. Please try again later.", 500);
   }
 
@@ -75,14 +77,14 @@ export async function proxyStream({
     });
 
     if (response.status === 401) {
-      console.error("Backend authentication failed.");
+      console.error(`[${name}] authentication failed.`);
       return errorResponse("Something went wrong on our end. Please try again later.", 502);
     }
     if (response.status === 429) {
       return errorResponse("Our AI service is temporarily busy. Please try again shortly.", 429);
     }
     if (!response.ok || !response.body) {
-      console.error(`Backend returned HTTP ${response.status}.`);
+      console.error(`[${name}] backend returned HTTP ${response.status}.`);
       return errorResponse("Our AI service is temporarily unavailable. Please try again.", 502);
     }
 
@@ -97,10 +99,10 @@ export async function proxyStream({
   } catch (error) {
     if (requestSignal.aborted) return new Response(null, { status: 499 });
     if (timeoutController.signal.aborted) {
-      console.error("Backend request timed out after 90 seconds.");
+      console.error(`[${name}] request timed out after 90 seconds.`);
       return errorResponse("The request took too long. Please try again.", 504);
     }
-    console.error("Backend streaming request failed:", error);
+    console.error(`[${name}] streaming request failed:`, error);
     return errorResponse("Unable to connect to our AI service. Please try again shortly.", 503);
   } finally {
     clearTimeout(timeoutId);
