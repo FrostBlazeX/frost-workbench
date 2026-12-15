@@ -199,10 +199,13 @@ export function Chat({ variant = "rag" }: { variant?: ChatVariant } = {}) {
 
         if (event.type === "done") {
           const isDegraded = event.outcome === "degraded";
-
+          const degradedMessage =
+            variant === "agent"
+              ? "The agent stopped before finishing."
+              : "The response could not be fully verified.";
           setAnnouncement(
             isDegraded
-              ? "The response could not be fully verified."
+              ? degradedMessage
               : event.outcome === "rejected"
                 ? "The question was rejected."
                 : "Response complete.",
@@ -478,7 +481,7 @@ export function Chat({ variant = "rag" }: { variant?: ChatVariant } = {}) {
               {message.steps && message.steps.length > 0 && !message.cached && (
                 <details
                   className="rounded-lg border border-line p-4"
-                  open={message.outcome !== "answered"}
+                  open={variant === "agent" || message.outcome !== "answered"}
                 >
                   <summary className="cursor-pointer text-sm font-medium">Processing steps</summary>
 

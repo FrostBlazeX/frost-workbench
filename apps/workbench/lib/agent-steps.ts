@@ -15,9 +15,15 @@ export function getStepLabel(id: string): string {
 }
 
 function getStepDetail(event: StepEvent): string | undefined {
-  if (typeof event.detail === "string" && event.detail.length > 0) return event.detail;
-  if (event.reason) return event.reason;
-  return undefined;
+  const base =
+    typeof event.detail === "string" && event.detail.length > 0
+      ? event.detail
+      : event.reason || undefined;
+  if (event.tools && event.tools.length > 0) {
+    const toolsLabel = `used ${event.tools.join(", ")}`;
+    return base ? `${base} · ${toolsLabel}` : toolsLabel;
+  }
+  return base;
 }
 
 function toStepListStep(event: StepEvent): StepListStep {

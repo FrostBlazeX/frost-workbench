@@ -15,6 +15,7 @@ export type StepEvent = {
   specialist?: string;
   why?: string;
   detail?: string;
+  tools?: string[];
 };
 
 export type AnswerEvent = {
@@ -119,6 +120,10 @@ function interpretStep(payload: Record<string, unknown>): StepEvent {
     }
 
     event.passages = payload.passages;
+  }
+
+  if (Array.isArray(payload.tools)) {
+    event.tools = payload.tools.filter((t): t is string => typeof t === "string");
   }
 
   if (payload.outcome !== undefined) {
