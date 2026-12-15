@@ -586,4 +586,68 @@ describe("Chat", () => {
 
     expect(screen.getByText("Waking up the server...")).toBeInTheDocument();
   });
+  it("renders the agent variant's welcome copy", () => {
+    render(<Chat variant="agent" />);
+
+    expect(screen.getByText("GitHub Repos Agent")).toBeInTheDocument();
+    expect(screen.getByText("How many repositories do I have?")).toBeInTheDocument();
+  });
+
+  it("streams the agent timeline with labels and tools, kept open on an answer", async () => {
+    queueEvents(
+      { type: "step", id: "plan", status: "started" },
+      { type: "step", id: "plan", status: "completed" },
+      {
+        type: "step",
+        id: "retriever-1",
+        agent: "retriever",
+        status: "started",
+        detail: "find the most popular repo",
+      },
+      {
+        type: "step",
+        id: "retriever-1",
+        agent: "retriever",
+        status: "completed",
+        outcome: "passed",
+        detail: "Business_Talks, 0 stars",
+        tools: ["find_repos"],
+      },
+      answerEvent("Business_Talks is your most popular repository.", "answered"),
+      doneEvent(),
+    );
+
+    const user = userEvent.setup();
+
+    render(<Chat variant="agent" />);
+
+    await submitQuestion(user, "analyse my most popular repository");
+
+    expect(
+      await findVisibleText("Business_Talks is your most popular repository."),
+    ).toBeInTheDocument();
+
+    // agent-specific label (from the `agent` field, not the per-run id)
+    expect(getVisibleText("Retrieve from repositories")).toBeInTheDocument();
+    // B4: tool names folded into the detail
+    expect(getVisibleText("Business_Talks, 0 stars · used find_repos")).toBeInTheDocument();
+
+    // C4: the agent timeline stays open even on an answered outcome
+    const processingSteps = screen.getByText("Processing steps");
+    expect(processingSteps.closest("details")).toHaveAttribute("open");
+  });
+
+  it("uses agent wording when the run degrades", async () => {
+    queueEvents(answerEvent("Stopped: hit the turn limit.", "degraded"), doneEvent("degraded"));
+
+    const user = userEvent.setup();
+
+    render(<Chat variant="agent" />);
+
+    await submitQuestion(user, "how many seven-starred repos will I have in two days?");
+
+    expect(await findVisibleText("Stopped: hit the turn limit.")).toBeInTheDocument();
+    // C3: agent degraded wording, not the RAG "could not be fully verified"
+    expect(screen.getByRole("status")).toHaveTextContent("The agent stopped before finishing.");
+  });
 });

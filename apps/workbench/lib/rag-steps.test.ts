@@ -2,8 +2,8 @@
 
 import type { StepListStep } from "@frost/ui";
 import { describe, expect, it } from "vitest";
-import type { StepEvent } from "./rag-events";
 import { applyStepEvent, finalizeSteps } from "./rag-steps";
+import type { StepEvent } from "./stream-events";
 
 const pipelineIds = ["retrieve", "check_question", "generate", "check_answer"];
 

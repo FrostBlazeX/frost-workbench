@@ -10,9 +10,9 @@ import {
   AskStreamInterruptedError,
   streamAsk,
 } from "@/lib/ask-stream";
-import { RAGProtocolError, type StepEvent } from "@/lib/rag-events";
 import type { StepTermination } from "@/lib/rag-steps";
 import * as ragSteps from "@/lib/rag-steps";
+import { type StepEvent, StreamProtocolError } from "@/lib/stream-events";
 import type { MessageItem } from "./chat.types";
 
 type AssistantMessageItem = Extract<MessageItem, { author: "assistant" }>;
@@ -271,7 +271,7 @@ export function Chat({ variant = "rag" }: { variant?: ChatVariant } = {}) {
         return;
       }
 
-      if (error instanceof AskStreamInterruptedError || error instanceof RAGProtocolError) {
+      if (error instanceof AskStreamInterruptedError || error instanceof StreamProtocolError) {
         setAssistantError(
           "The response was interrupted before it could finish. Please try again.",
           "interrupted",

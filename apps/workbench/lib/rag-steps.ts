@@ -1,5 +1,5 @@
 import type { StepListStep } from "@frost/ui";
-import type { StepEvent } from "./rag-events";
+import type { StepEvent } from "./stream-events";
 
 export type StepTermination = "done" | "error" | "stopped" | "interrupted";
 

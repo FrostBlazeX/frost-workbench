@@ -1,12 +1,12 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { interpretRAGEvent, RAGProtocolError } from "./rag-events";
+import { interpretStreamEvent, StreamProtocolError } from "./stream-events";
 
-describe("interpretRAGEvent", () => {
+describe("interpretStreamEvent", () => {
   it("interprets a started step", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: '{"id":"retrieve","status":"started"}',
       }),
@@ -19,7 +19,7 @@ describe("interpretRAGEvent", () => {
 
   it("interprets a completed retrieval step with passage count", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: '{"id":"retrieve","status":"completed","passages":30}',
       }),
@@ -33,7 +33,7 @@ describe("interpretRAGEvent", () => {
 
   it("interprets a completed check with an outcome and reason", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: '{"id":"check_question","status":"completed","outcome":"rejected","reason":"off_topic"}',
       }),
@@ -48,7 +48,7 @@ describe("interpretRAGEvent", () => {
 
   it("accepts failed steps", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: '{"id":"generate","status":"failed"}',
       }),
@@ -61,7 +61,7 @@ describe("interpretRAGEvent", () => {
 
   it("accepts unknown step IDs", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: '{"id":"future_step","status":"started"}',
       }),
@@ -74,7 +74,7 @@ describe("interpretRAGEvent", () => {
 
   it("ignores additional step payload fields", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: '{"id":"retrieve","status":"started","future_field":{"value":1}}',
       }),
@@ -87,7 +87,7 @@ describe("interpretRAGEvent", () => {
 
   it("interprets an answered response", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "answer",
         data: JSON.stringify({
           question: "What are the opening hours?",
@@ -107,7 +107,7 @@ describe("interpretRAGEvent", () => {
 
   it("preserves rejected answer details", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "answer",
         data: JSON.stringify({
           question: "Unrelated question",
@@ -129,7 +129,7 @@ describe("interpretRAGEvent", () => {
 
   it("preserves cached answer information", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "answer",
         data: JSON.stringify({
           question: "Opening hours?",
@@ -151,7 +151,7 @@ describe("interpretRAGEvent", () => {
 
   it("accepts extra answer payload fields", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "answer",
         data: JSON.stringify({
           question: "Opening hours?",
@@ -170,7 +170,7 @@ describe("interpretRAGEvent", () => {
 
   it("interprets a done event", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "done",
         data: '{"outcome":"answered"}',
       }),
@@ -182,7 +182,7 @@ describe("interpretRAGEvent", () => {
 
   it("interprets an internal error event", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "error",
         data: '{"code":"internal_error","step":"retrieve"}',
       }),
@@ -195,52 +195,52 @@ describe("interpretRAGEvent", () => {
 
   it("skips unknown event types without parsing their data", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "future_event",
         data: "not JSON",
       }),
     ).toBeNull();
   });
 
-  it("throws RAGProtocolError for invalid JSON", () => {
+  it("throws StreamProtocolError for invalid JSON", () => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: "not JSON",
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 
   it("rejects a step with a missing ID", () => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: '{"status":"started"}',
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 
   it("rejects an unsupported step status", () => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "step",
         data: '{"id":"retrieve","status":"waiting"}',
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 
   it("rejects an answer without sources", () => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "answer",
         data: '{"question":"Q","answer":"A","outcome":"answered"}',
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 
   it("rejects sources that are not strings", () => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "answer",
         data: JSON.stringify({
           question: "Q",
@@ -249,12 +249,12 @@ describe("interpretRAGEvent", () => {
           outcome: "answered",
         }),
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 
   it("rejects sources that are not an array", () => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "answer",
         data: JSON.stringify({
           question: "Q",
@@ -263,30 +263,30 @@ describe("interpretRAGEvent", () => {
           outcome: "answered",
         }),
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 
   it("rejects an unsupported answer outcome", () => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "answer",
         data: '{"question":"Q","answer":"A","sources":[],"outcome":"unknown"}',
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 
   it("rejects a done event with an unsupported outcome", () => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "done",
         data: '{"outcome":"unknown"}',
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 
   it("accepts unfamiliar error codes", () => {
     expect(
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "error",
         data: JSON.stringify({
           code: "authentication_error",
@@ -307,10 +307,10 @@ describe("interpretRAGEvent", () => {
     ["null", { code: null, step: "retrieve" }],
   ])("rejects %s error codes", (_description, data) => {
     expect(() =>
-      interpretRAGEvent({
+      interpretStreamEvent({
         event: "error",
         data: JSON.stringify(data),
       }),
-    ).toThrow(RAGProtocolError);
+    ).toThrow(StreamProtocolError);
   });
 });

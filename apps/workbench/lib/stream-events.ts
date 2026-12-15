@@ -40,12 +40,12 @@ export type ErrorEvent = {
   step: string;
 };
 
-export type RAGEvent = StepEvent | AnswerEvent | DoneEvent | ErrorEvent;
+export type StreamEvent = StepEvent | AnswerEvent | DoneEvent | ErrorEvent;
 
-export class RAGProtocolError extends Error {
+export class StreamProtocolError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = "RAGProtocolError";
+    this.name = "StreamProtocolError";
   }
 }
 
@@ -59,11 +59,11 @@ function parsePayload(data: string): Record<string, unknown> {
   try {
     parsed = JSON.parse(data);
   } catch {
-    throw new RAGProtocolError("Event data contains invalid JSON.");
+    throw new StreamProtocolError("Event data contains invalid JSON.");
   }
 
   if (!isRecord(parsed)) {
-    throw new RAGProtocolError("Event data must be a JSON object.");
+    throw new StreamProtocolError("Event data must be a JSON object.");
   }
 
   return parsed;
@@ -73,7 +73,7 @@ function requiredString(payload: Record<string, unknown>, field: string): string
   const value = payload[field];
 
   if (typeof value !== "string" || value.length === 0) {
-    throw new RAGProtocolError(`Event field "${field}" must be a non-empty string.`);
+    throw new StreamProtocolError(`Event field "${field}" must be a non-empty string.`);
   }
 
   return value;
@@ -87,7 +87,7 @@ function optionalString(payload: Record<string, unknown>, field: string): string
   }
 
   if (typeof value !== "string") {
-    throw new RAGProtocolError(`Event field "${field}" must be a string.`);
+    throw new StreamProtocolError(`Event field "${field}" must be a string.`);
   }
 
   return value;
@@ -102,7 +102,7 @@ function interpretStep(payload: Record<string, unknown>): StepEvent {
   const status = payload.status;
 
   if (status !== "started" && status !== "completed" && status !== "failed") {
-    throw new RAGProtocolError("Step status is invalid.");
+    throw new StreamProtocolError("Step status is invalid.");
   }
 
   const event: StepEvent = {
@@ -117,7 +117,7 @@ function interpretStep(payload: Record<string, unknown>): StepEvent {
       !Number.isInteger(payload.passages) ||
       payload.passages < 0
     ) {
-      throw new RAGProtocolError('Step field "passages" must be a non-negative integer.');
+      throw new StreamProtocolError('Step field "passages" must be a non-negative integer.');
     }
 
     event.passages = payload.passages;
@@ -129,7 +129,7 @@ function interpretStep(payload: Record<string, unknown>): StepEvent {
 
   if (payload.outcome !== undefined) {
     if (payload.outcome !== "passed" && payload.outcome !== "rejected") {
-      throw new RAGProtocolError("Step outcome is invalid.");
+      throw new StreamProtocolError("Step outcome is invalid.");
     }
 
     event.outcome = payload.outcome;
@@ -157,11 +157,11 @@ function interpretAnswer(payload: Record<string, unknown>): AnswerEvent {
     !Array.isArray(payload.sources) ||
     !payload.sources.every((source): source is string => typeof source === "string")
   ) {
-    throw new RAGProtocolError('Answer field "sources" must be an array of strings.');
+    throw new StreamProtocolError('Answer field "sources" must be an array of strings.');
   }
 
   if (!isAskOutcome(payload.outcome)) {
-    throw new RAGProtocolError("Answer outcome is invalid.");
+    throw new StreamProtocolError("Answer outcome is invalid.");
   }
 
   const event: AnswerEvent = {
@@ -180,7 +180,7 @@ function interpretAnswer(payload: Record<string, unknown>): AnswerEvent {
 
   if (payload.cached !== undefined) {
     if (typeof payload.cached !== "boolean") {
-      throw new RAGProtocolError('Answer field "cached" must be a boolean.');
+      throw new StreamProtocolError('Answer field "cached" must be a boolean.');
     }
 
     event.cached = payload.cached;
@@ -191,7 +191,7 @@ function interpretAnswer(payload: Record<string, unknown>): AnswerEvent {
 
 function interpretDone(payload: Record<string, unknown>): DoneEvent {
   if (!isAskOutcome(payload.outcome)) {
-    throw new RAGProtocolError("Done outcome is invalid.");
+    throw new StreamProtocolError("Done outcome is invalid.");
   }
 
   return {
@@ -208,7 +208,7 @@ function interpretError(payload: Record<string, unknown>): ErrorEvent {
   };
 }
 
-export function interpretRAGEvent(message: SSEMessage): RAGEvent | null {
+export function interpretStreamEvent(message: SSEMessage): StreamEvent | null {
   switch (message.event) {
     case "step":
       return interpretStep(parsePayload(message.data));

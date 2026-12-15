@@ -1,7 +1,7 @@
-import { interpretRAGEvent, type RAGEvent } from "./rag-events";
 import { type SSEMessage, SSEParser } from "./sse-parser";
+import { interpretStreamEvent, type StreamEvent } from "./stream-events";
 
-export type AskStreamEvent = RAGEvent | { type: "stopped" };
+export type AskStreamEvent = StreamEvent | { type: "stopped" };
 
 export class AskStreamConnectionError extends Error {
   constructor(cause: unknown) {
@@ -109,7 +109,7 @@ export async function* streamAsk(
     const events: AskStreamEvent[] = [];
 
     for (const message of messages) {
-      const event = interpretRAGEvent(message);
+      const event = interpretStreamEvent(message);
 
       if (event) {
         events.push(event);
