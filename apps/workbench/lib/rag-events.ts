@@ -16,6 +16,7 @@ export type StepEvent = {
   why?: string;
   detail?: string;
   tools?: string[];
+  agent?: string;
 };
 
 export type AnswerEvent = {
@@ -142,6 +143,7 @@ function interpretStep(payload: Record<string, unknown>): StepEvent {
 
   if (typeof payload.detail === "string") event.detail = payload.detail;
   if (typeof payload.specialist === "string") event.specialist = payload.specialist;
+  if (typeof payload.agent === "string") event.agent = payload.agent;
   if (typeof payload.why === "string") event.why = payload.why;
 
   return event;

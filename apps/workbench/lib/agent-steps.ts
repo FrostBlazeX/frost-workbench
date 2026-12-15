@@ -28,7 +28,11 @@ function getStepDetail(event: StepEvent): string | undefined {
 
 function toStepListStep(event: StepEvent): StepListStep {
   const detail = getStepDetail(event);
-  const common = { id: event.id, label: getStepLabel(event.id), ...(detail ? { detail } : {}) };
+  const common = {
+    id: event.id,
+    label: getStepLabel(event.agent ?? event.id),
+    ...(detail ? { detail } : {}),
+  };
   if (event.status === "completed") {
     return { ...common, status: "completed", ...(event.outcome ? { outcome: event.outcome } : {}) };
   }

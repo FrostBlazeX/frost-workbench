@@ -73,7 +73,7 @@ export function Chat({ variant = "rag" }: { variant?: ChatVariant } = {}) {
   const { getStepLabel, applyStepEvent, finalizeSteps } = steps;
 
   function getStepAnnouncement(event: StepEvent): string | null {
-    const label = getStepLabel(event.id);
+    const label = getStepLabel(event.agent ?? event.id);
     if (event.status === "started") return `${label} started.`;
     if (event.status === "failed") return `${label} failed.`;
     if (event.outcome === "rejected") return `${label} rejected the result.`;
@@ -164,7 +164,7 @@ export function Chat({ variant = "rag" }: { variant?: ChatVariant } = {}) {
 
         if (event.type === "step") {
           if (event.status === "started") {
-            setCurrentStepLabel(`${getStepLabel(event.id)}...`);
+            setCurrentStepLabel(`${getStepLabel(event.agent ?? event.id)}...`);
           }
 
           const stepAnnouncement = getStepAnnouncement(event);
