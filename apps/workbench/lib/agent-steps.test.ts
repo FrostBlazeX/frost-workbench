@@ -1,6 +1,5 @@
-import type { StepListStep } from "@frost/ui";
 import { describe, expect, it } from "vitest";
-import { applyStepEvent, finalizeSteps, getStepLabel } from "./agent-steps";
+import { applyStepEvent, getStepLabel } from "./agent-steps";
 import type { StepEvent } from "./stream-events";
 
 function step(fields: Omit<StepEvent, "type">): StepEvent {
@@ -9,10 +8,9 @@ function step(fields: Omit<StepEvent, "type">): StepEvent {
 
 describe("getStepLabel", () => {
   it("maps known agent step ids to labels", () => {
-    expect(getStepLabel("plan")).toBe("Plan the approach");
+    expect(getStepLabel("check_question")).toBe("Check your question");
     expect(getStepLabel("retriever")).toBe("Retrieve from repositories");
     expect(getStepLabel("analyst")).toBe("Analyze repository");
-    expect(getStepLabel("synthesize")).toBe("Compose the answer");
   });
 
   it("humanizes an unknown id", () => {
@@ -38,14 +36,6 @@ describe("applyStepEvent", () => {
       status: "started",
       detail: "find the top repo",
     });
-  });
-
-  it("skips route bookkeeping events (no row of their own)", () => {
-    const steps = applyStepEvent(
-      [],
-      step({ id: "route", status: "completed", specialist: "retriever", why: "x" }),
-    );
-    expect(steps).toHaveLength(0);
   });
 
   it("updates a row in place by id, replacing the detail", () => {
@@ -118,26 +108,5 @@ describe("applyStepEvent", () => {
       step({ id: "analyst-1", agent: "analyst", status: "started" }),
     );
     expect(steps[0]?.label).toBe("Analyze repository");
-  });
-});
-
-describe("finalizeSteps", () => {
-  it("skips pending, fails still-running, leaves completed", () => {
-    const steps: StepListStep[] = [
-      { id: "a", label: "A", status: "completed", outcome: "passed" },
-      { id: "b", label: "B", status: "started" },
-      { id: "c", label: "C", status: "pending" },
-    ];
-    const out = finalizeSteps(steps, "done");
-    expect(out?.map((s) => s.status)).toEqual(["completed", "failed", "skipped"]);
-  });
-
-  it("marks a running step stopped when the run was stopped", () => {
-    const out = finalizeSteps([{ id: "b", label: "B", status: "started" }], "stopped");
-    expect(out?.[0]?.status).toBe("stopped");
-  });
-
-  it("returns undefined when there are no steps", () => {
-    expect(finalizeSteps(undefined, "done")).toBeUndefined();
   });
 });

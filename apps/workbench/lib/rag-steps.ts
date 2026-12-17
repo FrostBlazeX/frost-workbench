@@ -1,8 +1,6 @@
 import type { StepListStep } from "@frost/ui";
 import type { StepEvent } from "./stream-events";
 
-export type StepTermination = "done" | "error" | "stopped" | "interrupted";
-
 const PIPELINE_STEPS: StepListStep[] = [
   {
     id: "retrieve",
@@ -115,29 +113,3 @@ export function applyStepEvent(
  *
  * Completed and already-failed steps are preserved.
  */
-export function finalizeSteps(
-  currentSteps: StepListStep[] | undefined,
-  termination: StepTermination,
-): StepListStep[] | undefined {
-  if (!currentSteps) {
-    return undefined;
-  }
-
-  return currentSteps.map((step): StepListStep => {
-    if (step.status === "pending") {
-      return {
-        ...step,
-        status: "skipped",
-      };
-    }
-
-    if (step.status !== "started") {
-      return step;
-    }
-
-    return {
-      ...step,
-      status: termination === "stopped" ? "stopped" : "failed",
-    };
-  });
-}

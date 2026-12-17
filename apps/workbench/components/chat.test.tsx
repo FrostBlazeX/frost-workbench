@@ -595,8 +595,8 @@ describe("Chat", () => {
 
   it("streams the agent timeline with labels and tools, kept open on an answer", async () => {
     queueEvents(
-      { type: "step", id: "plan", status: "started" },
-      { type: "step", id: "plan", status: "completed" },
+      { type: "step", id: "check_question", status: "started" },
+      { type: "step", id: "check_question", status: "completed", outcome: "passed" },
       {
         type: "step",
         id: "retriever-1",
@@ -621,7 +621,7 @@ describe("Chat", () => {
 
     render(<Chat variant="agent" />);
 
-    await submitQuestion(user, "analyse my most popular repository");
+    await submitQuestion(user, "analyze my most popular repository");
 
     expect(
       await findVisibleText("Business_Talks is your most popular repository."),
@@ -631,6 +631,9 @@ describe("Chat", () => {
     expect(getVisibleText("Retrieve from repositories")).toBeInTheDocument();
     // B4: tool names folded into the detail
     expect(getVisibleText("Business_Talks, 0 stars · used find_repos")).toBeInTheDocument();
+
+    // check_question + retriever-1 both carry an outcome now, like the backend sends
+    expect(getAllVisibleText("Passed")).toHaveLength(2);
 
     // C4: the agent timeline stays open even on an answered outcome
     const processingSteps = screen.getByText("Processing steps");

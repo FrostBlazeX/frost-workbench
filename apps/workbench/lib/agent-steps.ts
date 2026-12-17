@@ -1,13 +1,10 @@
 import type { StepListStep } from "@frost/ui";
 import type { StepEvent } from "./stream-events";
 
-export type StepTermination = "done" | "error" | "stopped" | "interrupted";
-
 const STEP_LABELS: Record<string, string> = {
-  plan: "Plan the approach",
+  check_question: "Check your question",
   retriever: "Retrieve from repositories",
   analyst: "Analyze repository",
-  synthesize: "Compose the answer",
 };
 
 export function getStepLabel(id: string): string {
@@ -16,9 +13,7 @@ export function getStepLabel(id: string): string {
 
 function getStepDetail(event: StepEvent): string | undefined {
   const base =
-    typeof event.detail === "string" && event.detail.length > 0
-      ? event.detail
-      : event.reason || undefined;
+    typeof event.detail === "string" && event.detail.length > 0 ? event.detail : undefined;
   if (event.tools && event.tools.length > 0) {
     const toolsLabel = `used ${event.tools.join(", ")}`;
     return base ? `${base} · ${toolsLabel}` : toolsLabel;
@@ -39,14 +34,12 @@ function toStepListStep(event: StepEvent): StepListStep {
   return { ...common, status: event.status };
 }
 
-/** Dynamic agent timeline: rows are created as they arrive, updated in place by id.
- *  The "route" bookkeeping event carries no row of its own. */
+/** Dynamic agent timeline: rows are created as they arrive, updated in place by id. */
 export function applyStepEvent(
   currentSteps: StepListStep[] | undefined,
   event: StepEvent,
 ): StepListStep[] {
   const steps = currentSteps ? [...currentSteps] : [];
-  if (event.id === "route") return steps;
 
   const updated = toStepListStep(event);
   const index = steps.findIndex((step) => step.id === event.id);
@@ -57,16 +50,4 @@ export function applyStepEvent(
 
   steps[index] = { ...existing, ...updated, detail: updated.detail ?? existing.detail };
   return steps;
-}
-
-export function finalizeSteps(
-  currentSteps: StepListStep[] | undefined,
-  termination: StepTermination,
-): StepListStep[] | undefined {
-  if (!currentSteps) return undefined;
-  return currentSteps.map((step): StepListStep => {
-    if (step.status === "pending") return { ...step, status: "skipped" };
-    if (step.status !== "started") return step;
-    return { ...step, status: termination === "stopped" ? "stopped" : "failed" };
-  });
 }

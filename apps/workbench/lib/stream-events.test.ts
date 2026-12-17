@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import type { SSEMessage } from "./sse-parser";
 import { interpretStreamEvent, StreamProtocolError } from "./stream-events";
 
 describe("interpretStreamEvent", () => {
@@ -312,5 +313,58 @@ describe("interpretStreamEvent", () => {
         data: JSON.stringify(data),
       }),
     ).toThrow(StreamProtocolError);
+  });
+
+  it("throws when an optional field has the wrong type", () => {
+    const msg = {
+      event: "step",
+      data: JSON.stringify({ id: "retriever-1", status: "started", detail: 42 }),
+    };
+    expect(() => interpretStreamEvent(msg)).toThrow(StreamProtocolError);
+  });
+
+  describe("interpretStep optional-field validation", () => {
+    const stepMsg = (extra: Record<string, unknown>): SSEMessage => ({
+      event: "step",
+      data: JSON.stringify({ id: "retriever-1", status: "started", ...extra }),
+    });
+
+    it("throws when tools is not an array", () => {
+      expect(() => interpretStreamEvent(stepMsg({ tools: "find_repos" }))).toThrow(
+        StreamProtocolError,
+      );
+    });
+
+    it("throws when tools has a non-string entry", () => {
+      expect(() => interpretStreamEvent(stepMsg({ tools: ["find_repos", 7] }))).toThrow(
+        StreamProtocolError,
+      );
+    });
+
+    it("throws when detail is not a string", () => {
+      expect(() => interpretStreamEvent(stepMsg({ detail: 42 }))).toThrow(StreamProtocolError);
+    });
+
+    it("throws when agent is not a string", () => {
+      expect(() => interpretStreamEvent(stepMsg({ agent: true }))).toThrow(StreamProtocolError);
+    });
+
+    it("passes valid tools, detail and agent through unchanged", () => {
+      const event = interpretStreamEvent(
+        stepMsg({
+          agent: "retriever",
+          detail: "18 repositories",
+          tools: ["find_repos", "count_repos"],
+        }),
+      );
+      expect(event).toMatchObject({
+        type: "step",
+        id: "retriever-1",
+        status: "started",
+        agent: "retriever",
+        detail: "18 repositories",
+        tools: ["find_repos", "count_repos"],
+      });
+    });
   });
 });

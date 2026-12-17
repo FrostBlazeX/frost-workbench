@@ -12,8 +12,6 @@ export type StepEvent = {
   passages?: number;
   outcome?: StepOutcome;
   reason?: string;
-  specialist?: string;
-  why?: string;
   detail?: string;
   tools?: string[];
   agent?: string;
@@ -119,32 +117,34 @@ function interpretStep(payload: Record<string, unknown>): StepEvent {
     ) {
       throw new StreamProtocolError('Step field "passages" must be a non-negative integer.');
     }
-
     event.passages = payload.passages;
   }
 
-  if (Array.isArray(payload.tools)) {
-    event.tools = payload.tools.filter((t): t is string => typeof t === "string");
+  if (payload.tools !== undefined) {
+    if (
+      !Array.isArray(payload.tools) ||
+      !payload.tools.every((t): t is string => typeof t === "string")
+    ) {
+      throw new StreamProtocolError('Step field "tools" must be an array of strings.');
+    }
+    event.tools = payload.tools;
   }
 
   if (payload.outcome !== undefined) {
     if (payload.outcome !== "passed" && payload.outcome !== "rejected") {
       throw new StreamProtocolError("Step outcome is invalid.");
     }
-
     event.outcome = payload.outcome;
   }
 
   const reason = optionalString(payload, "reason");
+  if (reason !== undefined) event.reason = reason;
 
-  if (reason !== undefined) {
-    event.reason = reason;
-  }
+  const detail = optionalString(payload, "detail");
+  if (detail !== undefined) event.detail = detail;
 
-  if (typeof payload.detail === "string") event.detail = payload.detail;
-  if (typeof payload.specialist === "string") event.specialist = payload.specialist;
-  if (typeof payload.agent === "string") event.agent = payload.agent;
-  if (typeof payload.why === "string") event.why = payload.why;
+  const agent = optionalString(payload, "agent");
+  if (agent !== undefined) event.agent = agent;
 
   return event;
 }

@@ -1,8 +1,7 @@
 // @vitest-environment node
-
 import type { StepListStep } from "@frost/ui";
 import { describe, expect, it } from "vitest";
-import { applyStepEvent, finalizeSteps } from "./rag-steps";
+import { applyStepEvent } from "./rag-steps";
 import type { StepEvent } from "./stream-events";
 
 const pipelineIds = ["retrieve", "check_question", "generate", "check_answer"];
@@ -56,10 +55,6 @@ describe("applyStepEvent", () => {
       status: "started",
     });
     expect(result.slice(1).every((step) => step.status === "pending")).toBe(true);
-  });
-
-  it("does not initialize steps before receiving an event", () => {
-    expect(finalizeSteps(undefined, "done")).toBeUndefined();
   });
 
   it("does not mutate the existing steps", () => {
@@ -188,105 +183,5 @@ describe("applyStepEvent", () => {
 
     expect(result.filter((step) => step.id === "future_step")).toHaveLength(1);
     expect(getStep(result, "future_step").status).toBe("completed");
-  });
-});
-
-describe("finalizeSteps", () => {
-  it.each([
-    ["done", "failed"],
-    ["error", "failed"],
-    ["interrupted", "failed"],
-    ["stopped", "stopped"],
-  ] as const)(
-    "marks a started step as %s when termination is %s",
-    (termination, expectedStatus) => {
-      const steps = createPipeline().map((step, index) =>
-        index === 1 ? { ...step, status: "started" as const } : step,
-      );
-
-      const result = finalizeSteps(steps, termination);
-
-      expect(result && getStep(result, "check_question").status).toBe(expectedStatus);
-    },
-  );
-
-  it.each(["done", "error", "stopped", "interrupted"] as const)(
-    "skips pending steps when termination is %s",
-    (termination) => {
-      const result = finalizeSteps(createPipeline(), termination);
-
-      expect(result?.every((step) => step.status === "skipped")).toBe(true);
-    },
-  );
-
-  it("preserves completed steps", () => {
-    const steps = createPipeline().map((step, index) =>
-      index === 0
-        ? {
-            ...step,
-            status: "completed" as const,
-            outcome: "passed" as const,
-          }
-        : step,
-    );
-
-    const result = finalizeSteps(steps, "error");
-
-    expect(result?.[0]).toEqual({
-      id: "retrieve",
-      label: "Retrieve relevant information",
-      status: "completed",
-      outcome: "passed",
-    });
-  });
-
-  it("preserves already-failed steps", () => {
-    const steps = createPipeline().map((step, index) =>
-      index === 1 ? { ...step, status: "failed" as const } : step,
-    );
-
-    const result = finalizeSteps(steps, "stopped");
-
-    expect(result && getStep(result, "check_question").status).toBe("failed");
-  });
-
-  it("preserves completed and failed steps while finalizing unfinished ones", () => {
-    const steps = createPipeline().map((step, index) => {
-      if (index === 0) {
-        return {
-          ...step,
-          status: "completed" as const,
-          outcome: "passed" as const,
-        };
-      }
-
-      if (index === 1) {
-        return { ...step, status: "started" as const };
-      }
-
-      if (index === 2) {
-        return { ...step, status: "failed" as const };
-      }
-
-      return step;
-    });
-
-    const result = finalizeSteps(steps, "interrupted");
-
-    expect(result?.map((step) => step.status)).toEqual([
-      "completed",
-      "failed",
-      "failed",
-      "skipped",
-    ]);
-  });
-
-  it("does not mutate the existing steps", () => {
-    const steps = createPipeline();
-    const original = structuredClone(steps);
-
-    finalizeSteps(steps, "done");
-
-    expect(steps).toEqual(original);
   });
 });

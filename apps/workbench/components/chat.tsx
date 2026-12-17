@@ -10,8 +10,8 @@ import {
   AskStreamInterruptedError,
   streamAsk,
 } from "@/lib/ask-stream";
-import type { StepTermination } from "@/lib/rag-steps";
 import * as ragSteps from "@/lib/rag-steps";
+import { finalizeSteps, type StepTermination } from "@/lib/steps";
 import { type StepEvent, StreamProtocolError } from "@/lib/stream-events";
 import type { MessageItem } from "./chat.types";
 
@@ -22,10 +22,6 @@ type ChatVariant = "rag" | "agent";
 type StepMapping = {
   getStepLabel: (id: string) => string;
   applyStepEvent: (steps: StepListStep[] | undefined, event: StepEvent) => StepListStep[];
-  finalizeSteps: (
-    steps: StepListStep[] | undefined,
-    t: StepTermination,
-  ) => StepListStep[] | undefined;
 };
 
 type ChatCopy = {
@@ -58,11 +54,7 @@ const VARIANTS: Record<ChatVariant, { endpoint: string; steps: StepMapping; copy
       welcomeTitle: "GitHub Repos Agent",
       welcomeDescription:
         "Ask about your repositories. A supervisor plans the work, routes to specialists, and shows each step as it runs.",
-      examples: [
-        "How many repositories do I have?",
-        "Analyze my most popular repository",
-        "Which language do I use most?",
-      ],
+      examples: ["How many repositories do I have?", "Which language do I use most?"],
       placeholder: "Ask about your repositories...",
     },
   },
@@ -70,7 +62,7 @@ const VARIANTS: Record<ChatVariant, { endpoint: string; steps: StepMapping; copy
 
 export function Chat({ variant = "rag" }: { variant?: ChatVariant } = {}) {
   const { endpoint, steps, copy } = VARIANTS[variant];
-  const { getStepLabel, applyStepEvent, finalizeSteps } = steps;
+  const { getStepLabel, applyStepEvent } = steps;
 
   function getStepAnnouncement(event: StepEvent): string | null {
     const label = getStepLabel(event.agent ?? event.id);
