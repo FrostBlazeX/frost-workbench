@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import "./globals.css";
+import Link from "next/link";
+import { SiteNav } from "@/components/site-nav";
 
 export const metadata: Metadata = {
   title: "Frost Workbench",
@@ -35,10 +37,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </a>
         <header className="border-b border-line bg-surface">
           <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-            <span className="font-semibold tracking-tight">
+            <Link
+              href="/"
+              className="rounded-sm font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+            >
               Frost <span className="text-fg-muted">Workbench</span>
-            </span>
-            <ThemeToggle />
+            </Link>
+
+            <div className="flex items-center gap-6">
+              <SiteNav />
+              <ThemeToggle />
+            </div>
           </div>
         </header>
         <main id="main" className="mx-auto max-w-5xl px-4 py-12">
