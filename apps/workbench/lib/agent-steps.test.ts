@@ -109,4 +109,21 @@ describe("applyStepEvent", () => {
     );
     expect(steps[0]?.label).toBe("Analyze repository");
   });
+
+  it("keeps the earlier detail when a later update has none (detail)", () => {
+    let steps = applyStepEvent(
+      undefined,
+      step({ id: "retriever-1", agent: "retriever", status: "started", detail: "finding repos" }),
+    );
+    steps = applyStepEvent(
+      steps,
+      step({ id: "retriever-1", agent: "retriever", status: "completed", outcome: "passed" }),
+    );
+    expect(steps[0]).toMatchObject({
+      id: "retriever-1",
+      status: "completed",
+      outcome: "passed",
+      detail: "finding repos",
+    });
+  });
 });

@@ -107,9 +107,3 @@ export function applyStepEvent(
 
   return steps;
 }
-
-/**
- * Finalizes unfinished steps when the stream terminates.
- *
- * Completed and already-failed steps are preserved.
- */

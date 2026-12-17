@@ -12,8 +12,7 @@ export function getStepLabel(id: string): string {
 }
 
 function getStepDetail(event: StepEvent): string | undefined {
-  const base =
-    typeof event.detail === "string" && event.detail.length > 0 ? event.detail : undefined;
+  const base = event.detail || undefined;
   if (event.tools && event.tools.length > 0) {
     const toolsLabel = `used ${event.tools.join(", ")}`;
     return base ? `${base} · ${toolsLabel}` : toolsLabel;

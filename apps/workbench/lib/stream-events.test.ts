@@ -315,14 +315,6 @@ describe("interpretStreamEvent", () => {
     ).toThrow(StreamProtocolError);
   });
 
-  it("throws when an optional field has the wrong type", () => {
-    const msg = {
-      event: "step",
-      data: JSON.stringify({ id: "retriever-1", status: "started", detail: 42 }),
-    };
-    expect(() => interpretStreamEvent(msg)).toThrow(StreamProtocolError);
-  });
-
   describe("interpretStep optional-field validation", () => {
     const stepMsg = (extra: Record<string, unknown>): SSEMessage => ({
       event: "step",
@@ -347,6 +339,16 @@ describe("interpretStreamEvent", () => {
 
     it("throws when agent is not a string", () => {
       expect(() => interpretStreamEvent(stepMsg({ agent: true }))).toThrow(StreamProtocolError);
+    });
+
+    it("throws when reason is not a string", () => {
+      expect(() => interpretStreamEvent(stepMsg({ reason: 7 }))).toThrow(StreamProtocolError);
+    });
+
+    it("throws when passages is not a non-negative integer", () => {
+      expect(() => interpretStreamEvent(stepMsg({ passages: -1 }))).toThrow(StreamProtocolError);
+      expect(() => interpretStreamEvent(stepMsg({ passages: 1.5 }))).toThrow(StreamProtocolError);
+      expect(() => interpretStreamEvent(stepMsg({ passages: "30" }))).toThrow(StreamProtocolError);
     });
 
     it("passes valid tools, detail and agent through unchanged", () => {
